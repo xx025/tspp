@@ -10,6 +10,12 @@ TUI wrapper for [task-spooler (tsp)](https://github.com/nicm/tsp): table view wi
 
 ## Install
 
+**From Git (recommended):**
+
+```bash
+pip install git+https://github.com/xx025/tspp.git
+```
+
 From the project directory:
 
 ```bash
