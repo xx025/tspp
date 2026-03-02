@@ -16,7 +16,7 @@ def _tsp_path() -> str:
         raise SystemExit(
             "tspp requires task-spooler (tsp), which was not found.\n\n"
             "Please install tsp before running tspp.\n\n"
-            "  • Source & docs: https://github.com/justanhduc/task-spooler\n"
+            "  • Source & docs: https://viric.name/soft/ts/\n"
             "  • Debian/Ubuntu: sudo apt install task-spooler\n"
             "  • Other systems: see the repo above for install instructions.\n"
         )
@@ -228,7 +228,8 @@ def main() -> None:
         y += 2  # 空一行再显示命令
         if rows:
             cmd = rows[selected][1]
-            # Full command 区展示完整原始命令（保留换行），每行按列宽折行绘制
+            # Full command 区：仅第一行左边距，后续行从列 0 开始，方便复制
+            first_line = True
             for raw_line in cmd.split("\n"):
                 wrapped = wrap_by_width(raw_line, eff_w)
                 if not wrapped:
@@ -239,7 +240,9 @@ def main() -> None:
                     if y >= h - 1:
                         break
                     try:
-                        scr.addstr(y, x_start, line)
+                        x = x_start if first_line else 0
+                        scr.addstr(y, x, line)
+                        first_line = False
                     except curses.error:
                         pass
                     y += 1
