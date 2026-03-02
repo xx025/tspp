@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tspp"
+version = "0.1.0"
+description = "TUI wrapper for task-spooler (tsp): table view and full command selection"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.scripts]
+tspp = "tspp.main:run"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["tspp*"]
