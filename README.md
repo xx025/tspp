@@ -1,10 +1,10 @@
 # tspp
 
-TUI wrapper for [task-spooler (tsp)](https://github.com/justanhduc/task-spooler): table view with ↑/↓ or j/k to select a task and show its full command below.
+TUI wrapper for [task-spooler (tsp)](https://viric.name/soft/ts/): table view with ↑/↓ or j/k to select a task and show its full command below.
 
 ## Demo
 
-![tspp demo](docs/demo.png)
+![tspp demo](docs/demo.gif)
 
 ## Requirements
 
