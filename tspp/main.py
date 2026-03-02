@@ -4,8 +4,23 @@ With arguments, forwards to tsp.
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
+
+
+def _tsp_path() -> str:
+    """Resolve tsp executable (full path). Avoids EIO on some environments (e.g. WSL)."""
+    path = shutil.which("tsp")
+    if not path:
+        raise SystemExit(
+            "tspp requires task-spooler (tsp), which was not found.\n\n"
+            "Please install tsp before running tspp.\n\n"
+            "  • Source & docs: https://github.com/justanhduc/task-spooler\n"
+            "  • Debian/Ubuntu: sudo apt install task-spooler\n"
+            "  • Other systems: see the repo above for install instructions.\n"
+        )
+    return path
 
 
 def copy_to_clipboard(text: str) -> bool:
@@ -34,8 +49,9 @@ def copy_to_clipboard(text: str) -> bool:
 
 def run() -> None:
     """Entry point: with args exec tsp; else run TUI."""
+    tsp = _tsp_path()  # 首先查找，没有则提示安装并退出
     if len(sys.argv) > 1:
-        os.execvp("tsp", ["tsp"] + sys.argv[1:])
+        os.execv(tsp, [tsp] + sys.argv[1:])
     main()
 
 
@@ -45,9 +61,56 @@ def trunc(s: str, w: int) -> str:
     return s[: w - 3] + "..."
 
 
+def _char_display_width(c: str) -> int:
+    """Display width: ASCII 1, CJK/wide 2."""
+    if not c:
+        return 0
+    o = ord(c)
+    if o < 0x1100:
+        return 1
+    if 0x1100 <= o <= 0x115F or 0x2E80 <= o <= 0xA4CF or 0xAC00 <= o <= 0xD7A3 or 0xF900 <= o <= 0xFAFF:
+        return 2
+    if 0xFE00 <= o <= 0xFE0F:
+        return 0
+    return 1
+
+
+def prefix_by_width(s: str, max_cols: int) -> str:
+    """Prefix of s that fits in max_cols display columns. Avoids list row wrapping one char on left."""
+    if max_cols <= 0:
+        return ""
+    col = 0
+    for i, c in enumerate(s):
+        col += _char_display_width(c)
+        if col > max_cols:
+            return s[:i]
+    return s
+
+
+def wrap_by_width(s: str, max_cols: int) -> list[str]:
+    """Split s into lines each at most max_cols display columns. For Full command multi-line display."""
+    if max_cols <= 0:
+        return [s] if s else []
+    result = []
+    line: list[str] = []
+    col = 0
+    for c in s:
+        w = _char_display_width(c)
+        if col + w > max_cols and line:
+            result.append("".join(line))
+            line = []
+            col = 0
+        line.append(c)
+        col += w
+    if line:
+        result.append("".join(line))
+    return result
+
+
 def run_tsp() -> tuple[str, list[tuple[str, str, str]]]:
     """Return (header_line, [(display_row, full_cmd, task_id), ...])."""
-    r = subprocess.run(["tsp"], capture_output=True, text=True, timeout=30)
+    tsp = _tsp_path()
+    r = subprocess.run([tsp], capture_output=True, text=True, timeout=30)
     r.check_returncode()
     lines = r.stdout.strip().splitlines()
     if not lines:
@@ -70,8 +133,24 @@ def run_tsp() -> tuple[str, list[tuple[str, str, str]]]:
     )
     rows = []
 
+    # 合并反斜杠续行：多行命令在 tsp 输出中会占多行，用换行符拼接以保留原始格式
+    merged: list[str] = []
     for line in lines[1:]:
+        strip = line.strip()
+        if not strip:
+            continue
         parts = line.split()
+        # 新任务行：以数字 ID 开头且第二列为状态
+        if len(parts) >= 6 and parts[0].isdigit() and parts[1] in state_icons:
+            merged.append(line)
+        elif merged:
+            # 续行：用换行拼到上一条，Full command 区可展示完整原始命令
+            merged[-1] = merged[-1] + "\n" + line
+
+    for line in merged:
+        block_lines = line.split("\n")
+        first_line = block_lines[0]
+        parts = first_line.split()
         if len(parts) < 6:
             continue
         tid, st, out, el = parts[0], parts[1], parts[2], parts[3]
@@ -80,8 +159,19 @@ def run_tsp() -> tuple[str, list[tuple[str, str, str]]]:
             len(parts) > 5 and re.match(r"^[\d./]+$", parts[5]) is not None
         )
         cmd_start_idx = 6 if is_times_continuation else 5
-        cmd_full = " ".join(parts[cmd_start_idx:])
-        cmd_short = trunc(cmd_full, MAXCMD)
+        # 从首行中截出命令起始位置，保留续行，得到完整原始命令
+        pos = 0
+        for i in range(cmd_start_idx):
+            idx = first_line.find(parts[i], pos)
+            if idx == -1:
+                break
+            pos = idx + len(parts[i])
+        cmd_full = first_line[pos:].strip()
+        if len(block_lines) > 1:
+            cmd_full += "\n" + "\n".join(block_lines[1:])
+        # 表格中显示为单行，避免 \ 换行破坏表格
+        cmd_one_line = " ".join(cmd_full.replace("\\\n", " ").replace("\n", " ").split())
+        cmd_short = trunc(cmd_one_line, MAXCMD)
         st = state_icons.get(st, st)
         if "/" in out:
             out = out.split("/")[-1]
@@ -118,12 +208,12 @@ def main() -> None:
         x_start = MARGIN
         eff_w = max(1, w - 2 * MARGIN)
         y = 0
-        scr.addstr(y, x_start, header[: eff_w])
+        scr.addstr(y, x_start, prefix_by_width(header, eff_w))
         y += 1
         for i, (display, _, _) in enumerate(rows):
             if y >= h - 1:
                 break
-            line = display[: eff_w]
+            line = prefix_by_width(display, eff_w)
             if i == selected:
                 scr.attron(curses.A_REVERSE)
                 scr.addstr(y, x_start, line)
@@ -135,20 +225,26 @@ def main() -> None:
         scr.addstr(y, x_start, "↑/↓ j/k=select  c=copy  Del=remove  p=refresh  q=quit"[: eff_w])
         y += 1
         scr.addstr(y, x_start, "━━━ Full command ━━━"[: eff_w])
-        y += 1
+        y += 2  # 空一行再显示命令
         if rows:
             cmd = rows[selected][1]
-            # 去掉换行和控制字符，避免 curses 显示错乱
-            cmd_display = " ".join(cmd.split())
-            for i in range(0, len(cmd_display), eff_w):
+            # Full command 区展示完整原始命令（保留换行），每行按列宽折行绘制
+            for raw_line in cmd.split("\n"):
+                wrapped = wrap_by_width(raw_line, eff_w)
+                if not wrapped:
+                    if y < h - 1:
+                        y += 1  # 保留原始空行
+                    continue
+                for line in wrapped:
+                    if y >= h - 1:
+                        break
+                    try:
+                        scr.addstr(y, x_start, line)
+                    except curses.error:
+                        pass
+                    y += 1
                 if y >= h - 1:
                     break
-                chunk = cmd_display[i : i + eff_w]
-                try:
-                    scr.addstr(y, x_start, chunk)
-                except curses.error:
-                    pass
-                y += 1
         else:
             try:
                 scr.addstr(y, x_start, "(no tasks)"[: eff_w])
@@ -196,14 +292,15 @@ def main() -> None:
                 if not current_rows:
                     continue
                 tid = current_rows[state["selected"]][2]
+                tsp = _tsp_path()
                 try:
                     subprocess.run(
-                        ["tsp", "-k", tid],
+                        [tsp, "-k", tid],
                         capture_output=True,
                         timeout=5,
                     )
                     r = subprocess.run(
-                        ["tsp", "-r", tid],
+                        [tsp, "-r", tid],
                         capture_output=True,
                         text=True,
                         timeout=5,
@@ -227,7 +324,7 @@ def main() -> None:
         print(header)
         for display, cmd, _ in rows:
             print(display)
-        print("\n━━━ Full commands ━━━")
+        print("\n━━━ Full commands ━━━\n")
         for _, cmd, tid in rows:
             print(f"--- {tid} ---")
             print(cmd)
