@@ -1,6 +1,6 @@
 # tspp
 
-TUI wrapper for [task-spooler (tsp)](https://viric.name/soft/ts/): table view with ↑/↓ or j/k to select a task and show its full command below.
+Go TUI wrapper for [task-spooler (tsp)](https://viric.name/soft/ts/): table view with arrow or `j/k` navigation, full command preview, clipboard copy, refresh, and task removal.
 
 ## Demo
 
@@ -8,53 +8,85 @@ TUI wrapper for [task-spooler (tsp)](https://viric.name/soft/ts/): table view wi
 
 ## Requirements
 
-- Python ≥ 3.9
+- Go ≥ 1.21
 - `tsp` on PATH
-- Terminal with curses (standard on Linux/macOS)
+- Terminal compatible with `tcell` / `tview`
 
 ## Install
-
-**From Git (recommended):**
-
-```bash
-pip install git+https://github.com/xx025/tspp.git
-```
 
 From the project directory:
 
 ```bash
-pip install .
+go install ./cmd/tspp
 ```
 
-Or install from the built wheel/sdist:
+Or directly from GitHub:
 
 ```bash
-pip install dist/tspp-0.1.0-py3-none-any.whl
-# or
-pip install dist/tspp-0.1.0.tar.gz
-```
-
-Editable install (for development):
-
-```bash
-pip install -e .
+go install github.com/xx025/tspp/cmd/tspp@latest
 ```
 
 ## Build
 
 ```bash
-pip install build
-python -m build
+go build ./cmd/tspp
 ```
 
-Output: `dist/tspp-0.1.0.tar.gz`, `dist/tspp-0.1.0-py3-none-any.whl`
+## Build `.deb`
+
+Install `nfpm` once:
+
+```bash
+go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+```
+
+Build the Debian package:
+
+```bash
+./scripts/build-deb.sh
+```
+
+Or build a specific version:
+
+```bash
+./scripts/build-deb.sh 0.2.0
+```
+
+This produces a file like `dist/tspp_0.2.0_linux_amd64.deb`.
+
+The package declares `task-spooler` as a dependency, so installing with `apt` will also install it automatically:
+
+```bash
+sudo apt install ./dist/tspp_0.2.0_linux_amd64.deb
+```
+
+If you use `dpkg -i`, dependencies are not resolved automatically, so prefer `apt install ./...deb`.
+
+## Test
+
+```bash
+go test ./...
+```
 
 ## Usage
 
-- **`tspp`** — Show tsp job table and TUI (select row to see full command; q/Enter to quit).
-- **`tspp <any args>`** — Forwards to `tsp` (e.g. `tspp -S`, `tspp 1`, `tspp -w`).
+- `tspp` — Show the `tsp` queue in a TUI.
+- `tspp <any args>` — Forward args directly to `tsp` such as `tspp -S`, `tspp 1`, `tspp -w`.
+- `tspp --version` — Print the tool version.
 
 ## Keys
 
-- **↑ / ↓** or **j / k** — Change selection
-- **q** or **Enter** — Quit
+- `↑ / ↓` or `j / k` — Change selection
+- `c` — Copy the full command of the selected task
+- `x` or `Ctrl-K` — Kill the selected task with `tsp -k <id>`
+- `v` — Show full job output with `tsp -c <id>`
+- `i` — Show job info with `tsp -i <id>`
+- `o` — Show output file path with `tsp -o <id>`
+- `P` — Show job PID with `tsp -p <id>`
+- `u` — Move the selected queued task to the front with `tsp -u <id>`
+- `Delete` — Kill if needed and remove the selected task
+- `C` — Clear finished jobs with `tsp -C`
+- `K` — Stop the task-spooler server with `tsp -K`
+- `p` — Refresh the queue
+- `?` — Show the built-in command help
+- `q` or `Enter` — Quit

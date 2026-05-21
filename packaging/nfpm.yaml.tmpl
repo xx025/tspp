@@ -1,0 +1,17 @@
+name: tspp
+arch: @ARCH@
+platform: linux
+version: "@VERSION@"
+section: utils
+priority: optional
+maintainer: xx025
+homepage: https://github.com/xx025/tspp
+description: |
+  Terminal UI wrapper for task-spooler (tsp).
+depends:
+  - task-spooler
+contents:
+  - src: ./dist/tspp
+    dst: /usr/bin/tspp
+    file_info:
+      mode: 0755
